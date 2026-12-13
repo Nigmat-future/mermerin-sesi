@@ -1,5 +1,5 @@
 'use strict';
-// Mermerin Sesi: a midnight nave of painted altarpieces and marble figures.
+// Mermerin Sesi: a midnight nave of marble figures.
 // Each frame is a window: its statue is rendered from the visitor's own position (off-axis
 // projection), so it keeps depth and parallax; in front of a work the visitor can walk around it.
 const T=THREE,$=s=>document.querySelector(s),canvas=$('canvas');
@@ -29,7 +29,6 @@ function load(src,{srgb=true,wrapS=T.RepeatWrapping,wrapT=wrapS,mips=true}={}){
   if(!mips){t.generateMipmaps=false;t.minFilter=T.LinearFilter}
   return t;
 }
-const panels=ART.panels.map(src=>load(src,{wrapS:T.ClampToEdgeWrapping}));
 const tex={
   floor:load(ART.textures.floor),wall:load(ART.textures.wall),stone:load(ART.textures.stone),
   walnut:load(ART.textures.walnut),tracery:load(ART.textures.tracery),
@@ -336,21 +335,11 @@ void main(){
   c+=sp*mix(vec3(.03),alb*1.8,gold);
   gl_FragColor=vec4(fogged(c,p),1.);
 }`,
-portal:`uniform sampler2D view,painting;uniform float brightness,panel,relief,focus;
+portal:`uniform sampler2D view;uniform float brightness,focus;
 void main(){
-  vec3 c;
-  // Fade through black. A painting never sits behind a statue.
-  if(relief<.5){
-    vec2 uv=vec2((panel+.5+(vUv.x-.5)*.946)/3.,.012+.976*vUv.y);
-    float pool=1.-smoothstep(.18,.72,length((vUv-vec2(.47,.67))*vec2(.95,1.08)));
-    c=texture2D(painting,uv,-.45).rgb*vec3(1.,.84,.67)*(.26+.89*pool);
-    c*=1.-smoothstep(0.,.5,relief);
-  }else{
-    vec3 marble=texture2D(view,vUv,-.55).rgb;
-    vec3 soft=texture2D(view,vUv,1.55).rgb;
-    c=marble+clamp((marble-soft)*.45,-marble*.2,marble*.14);
-    c*=smoothstep(.5,1.,relief);
-  }
+  vec3 marble=texture2D(view,vUv,-.55).rgb;
+  vec3 soft=texture2D(view,vUv,1.55).rgb;
+  vec3 c=marble+clamp((marble-soft)*.45,-marble*.2,marble*.14);
   c*=portalGain*brightness;
   vec2 e=min(vUv,1.-vUv)*vec2(OW,OH);
   c*=mix(.35,1.,smoothstep(0.,.34,min(e.x,e.y)));
@@ -818,7 +807,7 @@ function buildRealm(id){
   const statueMat=new T.ShaderMaterial({defines:id<2?{CAST:1}:{},uniforms:{...lit,noise:{value:noiseMap}},vertexShader:RS.statueVS,
     fragmentShader:RS.light+RS.statueFS,side:T.DoubleSide});
   const w={realm,model,H,statueMat,lit,pivot:V(0,BASE_Y+H*.5,-STATUE_Z),
-    orbit:{yaw:0,pitch:0,zoom:0,px:0,py:0},aim:{yaw:0,pitch:0,zoom:0,px:0,py:0}};
+    orbit:{...ZERO},aim:{...ZERO}};
   w.ready=unpackStatue(st).then(({geometry,shadow,foot})=>{
     const body=new T.Mesh(geometry,statueMat);body.frustumCulled=false;model.add(body);
     // Plinth: a dark marble pedestal sized to the statue's footprint, sinking into the dark.
@@ -838,9 +827,8 @@ function buildRealm(id){
 }
 
 /* ------------------------------------------------------------ works: frame + window + realm */
+const ZERO={yaw:0,pitch:0,zoom:0,px:0,py:0,shot:0,gaze:0,lift:0};
 const works=[],pickable=[];
-// A null slot always displays sculpture, including in the nave.
-const panelIds=[0,null,1,null,2,3,8,4,null,7,5,6];
 const portalGeo=new T.PlaneGeometry(OW+.03,OH+.03);
 for(let k=0;k<BAYS;k++)for(const s of [-1,1]){
   const id=k*2+(s+1)/2,z=-(FIRST+k*BAY);
@@ -851,9 +839,10 @@ for(let k=0;k<BAYS;k++)for(const s of [-1,1]){
   const frame=new T.Mesh(frameGeometry,M.frame);holder.add(frame);
   const rt=new T.WebGLRenderTarget(4,7,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter});
   rt.texture.anisotropy=aniso;
-  const tile=panelIds[id]??0;
-  const portal=new T.Mesh(portalGeo,hallMaterial('portal',{view:{value:rt.texture},brightness:{value:1},
-    painting:{value:panelIds[id]===null?null:panels[Math.floor(tile/3)]},panel:{value:tile%3},relief:{value:panelIds[id]===null?1:0},focus:{value:0}}));portal.position.z=.05;holder.add(portal);
+  const portal=new T.Mesh(portalGeo,hallMaterial('portal',{
+    view:{value:rt.texture},brightness:{value:1},focus:{value:0}
+  }));
+  portal.position.z=.05;holder.add(portal);
   // Cover the expensive wall shader with the opaque frames first.
   portal.renderOrder=-2;frame.renderOrder=-1;
   portal.userData.id=frame.userData.id=id;pickable.push(portal,frame);
@@ -950,7 +939,7 @@ function applyLook(o){
       l.keyC.value.setRGB(.21,.32,.51);
       l.rimC.value.setRGB(.84,.55,.29);
     }
-    l.fillC.value.setRGB(.8,.86,1).multiplyScalar(LOOK.fill);l.ambC.value.setRGB(1,.98,.95).multiplyScalar(LOOK.amb);
+    l.fillC.value.setRGB(.8,.86,1).multiplyScalar(w.id===4 ? .09:LOOK.fill);l.ambC.value.setRGB(1,.98,.95).multiplyScalar(LOOK.amb);
   }
   for(const i of [12,13])U.sL.value[i].set(1,.74,.5).multiplyScalar(LOOK.wash);
   U.aL.value[0].set(1,.6,.32).multiplyScalar(LOOK.cove);U.aL.value[1].copy(U.aL.value[0]);
@@ -967,11 +956,57 @@ applyLook();
 const tmp=new T.Vector3(),hallFrustum=new T.Frustum(),mirrorFrustum=new T.Frustum(),pm=new T.Matrix4();
 const reflected=new T.PerspectiveCamera();
 let tanV=.6;
-const ZERO={yaw:0,pitch:0,zoom:0,px:0,py:0};
 // Fit the projected silhouette, including outstretched arms and wings. A 3D box
 // wastes much of the narrow opening on the diagonal poses.
 const clipFromModel=new T.Matrix4(),angles=new T.Euler();
+// Coordinates in the scan, in units of figure height. Track the anatomy of
+// each pose, including the raised wing of Nike and the centre of the Laocoön.
+const marks=[
+  // foot x, upper x/y/z, ending azimuth
+  [-.04,-.013,.91, .066, .31], [ .02, .004,.89,-.07, .52],
+  [ .01,-.053,.93, .097,-.19], [-.01,-.02, .78, .01,1.06],
+  [ .01, .215,.79, .052, .96], [-.10,-.018,.90,-.03,-.67],
+  [-.05,-.104,.80, .047,-1.04], [-.09,-.15, .92, .11,-.36],
+  [   0, .023,.88,-.016,-.34], [   0,-.02, .93,-.06,-.46],
+  [-.08,-.035,.92, .11, .45], [   0,-.004,.93,-.01,-.34]
+];
+const lens=studioCamera(),sight=V(0,0,0),screenMark=V(0,0,0);
+function trackFigure(w,o,eye){
+  const [foot,x,y,z]=marks[w.id],h=w.H;
+  const d=h*(.73-(w.id===3||w.id===6 ? .025:.18)*o.lift);
+  // The discus thrower looks down, Laocoön looks up.
+  const level=y+(w.id===4?-.39:w.id===6 ? .29:-.13);
+  // Walk at eye height, tilt upwards, then crane into a three-quarter portrait.
+  lens.position.set(d*Math.sin(o.yaw),BASE_Y+EYE+(h*level-EYE)*o.lift,d*Math.cos(o.yaw)-STATUE_Z);
+  sight.set(h*T.MathUtils.lerp(foot,x,o.gaze),BASE_Y+h*T.MathUtils.lerp(.235,y-.07,o.gaze),h*z*o.gaze-STATUE_Z);
+  lens.position.x+=h*x*o.gaze;
+  lens.position.z+=h*z*o.gaze;
+  lens.lookAt(sight);
+  lens.aspect=OW/OH;
+  lens.fov=53-6*o.gaze-4*o.lift;
+  lens.updateProjectionMatrix();
+  // Keep the point of interest on a smooth screen path during the pullback.
+  if(o.shot<1)screenMark.copy(sight).project(eye).multiplyScalar(1-o.shot);
+  eye.position.lerp(lens.position,o.shot);
+  eye.quaternion.slerp(lens.quaternion,o.shot);
+  for(const i of [0,5,8,9]){
+    const m=eye.projectionMatrix.elements;
+    m[i]=T.MathUtils.lerp(m[i],lens.projectionMatrix.elements[i],o.shot);
+  }
+  eye.updateMatrixWorld();
+  if(o.shot<1){
+    sight.project(eye);
+    eye.projectionMatrix.elements[8]+=sight.x-screenMark.x;
+    eye.projectionMatrix.elements[9]+=sight.y-screenMark.y;
+  }
+  w.model.worldToLocal(w.lit.eye.value.copy(eye.position));
+}
 function placeEye(w,x,o=ZERO,eye=w.eye){
+  if(o.shot===1){
+    trackFigure(w,o,eye);
+    eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+    return;
+  }
   const n=.1;
   // Start at the foot of the sculpture. Orbit about the figure, with the lens
   // aimed up and the silhouette fitted after the perspective transformation.
@@ -1010,12 +1045,11 @@ function placeEye(w,x,o=ZERO,eye=w.eye){
   proj[0]*=scale*zoom;proj[5]*=scale*zoom;
   proj[8]=(proj[8]*scale+(left+right)*scale*.5-cx+px)*zoom;
   proj[9]=(proj[9]*scale+(top+bottom)*scale*.5-cy+py)*zoom;
+  if(o.shot)trackFigure(w,o,eye);
   eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
 }
 function renderWindow(w){
-  const e=tmp.copy(camera.position).sub(w.C);
-  const x=.74*Math.tanh(e.dot(w.X)*.14);
-  placeEye(w,x,w.orbit);
+  placeEye(w,w.parallax,w.orbit);
   renderer.setRenderTarget(w.rt);renderer.render(w.realm,w.eye);
   w.last.copy(camera.position);
 }
@@ -1026,18 +1060,15 @@ function renderWindows(moving,ease){
     w.focus=settle(w.focus,focus?1:0,ease,.001);
     const u=w.portal.material.uniforms;
     u.focus.value=w.focus;
-    const relief=panelIds[w.id]===null||(focus&&!paintOnly)?1:0;
-    u.relief.value=settle(u.relief.value,relief,ease,.001);
-    if(w.focus!==(focus?1:0)||u.relief.value!==relief)fading=true;
+    if(w.focus!==(focus?1:0))fading=true;
     if(!hallFrustum.intersectsObject(w.portal)&&!mirrorFrustum.intersectsObject(w.portal))continue;
     const e=tmp.copy(camera.position).sub(w.C),z=e.dot(w.N);
     if(z<.2)continue;
-    const x=Math.abs(e.dot(w.X));
+    const along=e.dot(w.X),x=Math.abs(along),parallax=.74*Math.tanh(along*.14);
     const light=w.portal.material.uniforms.brightness;
     const level=selected?(focus?1:.065):clamp(23/Math.max(20,x),.35,1)**1.35;
     light.value=settle(light.value,level,ease,.002);
     if(light.value!==level)fading=true;
-    if(!focus&&!u.relief.value)continue;
     // Distant frames shift by less than a pixel over short steps. Refresh all at rest.
     const d=Math.hypot(z,Math.max(0,x-OW/2));
     const threshold=moving&&!focus?Math.max(0,d-10)*.068:0;
@@ -1047,7 +1078,8 @@ function renderWindows(moving,ease){
       Math.min(renderer.capabilities.maxTextureSize,focus?3072:moving?1280:2048));
     if(!w.size||want>w.size*(moving?1.35:1)||want<w.size*.55){
       w.size=want;w.rt.setSize(want/2,want);
-    }else if(w.last.equals(camera.position)&&!(focus&&orbitChanged))continue;
+    }else if(w.last.x!==Infinity&&!(focus&&orbitChanged)&&Math.abs(parallax-w.parallax)<.0004)continue;
+    w.parallax=parallax;
     renderWindow(w);
   }
   return fading;
@@ -1078,7 +1110,7 @@ void main(){vec3 c=aces(texture2D(src,vUv).rgb*exposure);gl_FragColor=vec4(mix(c
 }
 
 /* ------------------------------------------------------------ interaction */
-let paintOnly=false,stop=0,selected=null,yaw=0,pitch=.308,drag=null,free=false;
+let stop=0,selected=null,yaw=0,pitch=.308,drag=null,free=false;
 const target=new T.Vector3(),ray=new T.Raycaster(),dialog=$('dialog');
 camera.position.set(0,EYE,0);camera.rotation.order='YXZ';camera.rotation.x=pitch;
 const pad=n=>String(n).padStart(2,'0');
@@ -1113,9 +1145,7 @@ function hud(){
   $('.line i').style.width=100*(idx+1)/count+'%';
   $('#prev').disabled=!idx;$('#next').disabled=idx===count-1;
   $('#back').hidden=!selected;
-  $('#layer').hidden=!selected||panelIds[selected.id]===null;
-  $('#layer').setAttribute('aria-pressed',String(paintOnly));
-  $('#layer').title=$('#layer').ariaLabel=paintOnly?'Heykeli göster':'Tabloyu göster';
+  $('#replay').hidden=!selected;
   $('#step').hidden=!!selected||stop===stops.length-1||Math.cos(yaw)<.8||Math.abs(pitch)>.32;
   $('#end').hidden=!!selected||stop!==stops.length-1||Math.cos(yaw)<.8;
 }
@@ -1139,16 +1169,16 @@ function walk(n,reset=false){
 }
 function inspect(id,gliding=false){
   if(!gliding)stopTour();
-  paintOnly=false;resetView();selected=works[id];stop=selected.stop;selected.last.x=Infinity;cached=false;
+  resetView();selected=works[id];stop=selected.stop;selected.last.x=Infinity;cached=false;
   turnTo(-selected.s*PI/2);pitch=0;hud();
+  if(!gliding&&!paused&&!reduced.matches)playShot(true);
 }
 function move(dir){
   stopTour();
   if(selected){const next=works[selected.id+dir];if(next)inspect(next.id)}
   else walk(stop+dir);
 }
-function togglePainting(){stopTour();paintOnly=!paintOnly;cached=false;hud()}
-$('#layer').onclick=togglePainting;
+$('#replay').onclick=()=>{if(selected){paused=false;motionState();playShot(true)}};
 $('#home').onclick=()=>walk(0,true);
 $('#leftWork').onclick=()=>inspect(10);$('#rightWork').onclick=()=>inspect(11);
 $('#prev').onclick=()=>move(-1);$('#next').onclick=()=>move(1);
@@ -1190,13 +1220,11 @@ function framePoint(x,y){
 }
 function pan(dx,dy){
   if(!selected){travel(-dx*12/innerHeight,dy*12/innerHeight,0);return}
-  if(paintOnly)togglePainting();
   const a=selected.aim,h=selected.H;
   const scale=(1-a.zoom)*2*tanV*camera.position.distanceTo(selected.C)/innerHeight;
   a.px=clamp(a.px-dx*scale,-h*.34,h*.34);a.py=clamp(a.py+dy*scale,-h*.5,h*.5);
 }
 function zoomBy(f,uv){
-  if(paintOnly)togglePainting();
   const a=selected.aim,h=selected.H,old=a.zoom;
   a.zoom=clamp(1-(1-old)*Math.exp(-f*.15),-.32,.59);
   const span=a.zoom-old;
@@ -1247,7 +1275,6 @@ canvas.onpointermove=e=>{
   if(drag.outside)return;
   if(drag.pan){pan(dx,dy);return}
   if(selected){
-    if(paintOnly)togglePainting();
     const a=selected.aim;
     const ax=-dx*2.6/Math.min(innerWidth*.8,innerHeight*.4),ay=dy*1.9/innerHeight;
     a.yaw+=ax;a.pitch=clamp(a.pitch+ay,-.36,1.18);
@@ -1288,7 +1315,6 @@ function steer(dt){
   const x=axis('d','a'),y=axis('e','q'),z=axis('w','s');
   if(!selected){travel(x*dt*10,y*dt*8,z*dt*10);return}
   spin.set(0,0);
-  if(paintOnly)togglePainting();
   const a=selected.aim;
   a.yaw-=x*dt*1.8;a.pitch=clamp(a.pitch+y*dt*1.2,-.36,1.18);
   if(z)zoomBy(z*dt*6);
@@ -1312,7 +1338,8 @@ onkeydown=e=>{
   }else return;
   e.preventDefault();
 };
-// One continuous visit. Approach the physical frame, then move only its own camera.
+// Run one shot after selecting a sculpture. C continues through the collection.
+const SHOT_SECONDS=14;
 let tour=null;
 function stopTour(){
   if(!tour)return;
@@ -1320,59 +1347,64 @@ function stopTour(){
   $('#tour').setAttribute('aria-pressed','false');
   $('#tour').title='Sinematik tur (C)';
 }
+function playShot(single){
+  const from={...selected.orbit,yaw:Math.atan2(Math.sin(selected.orbit.yaw),Math.cos(selected.orbit.yaw))};
+  spin.set(0,0);
+  Object.assign(selected.orbit,from);
+  tour={t:0,single,same:true,duration:Object.values(from).some(Boolean)?1.25:0,from};
+}
 function beginShot(id){
-  const same=selected===works[id];
-  const from=same?{...selected.orbit,yaw:Math.atan2(Math.sin(selected.orbit.yaw),Math.cos(selected.orbit.yaw))}:ZERO;
-  if(!same)inspect(id,true);
-  // Swing through the central aisle when crossing to the other wall.
+  if(selected===works[id]){playShot(false);return}
+  inspect(id,true);
   const start=camera.rotation.y;
   if(Math.abs(Math.abs(yaw-start)-PI)<.01&&Math.cos((yaw+start)/2)<0)yaw+=yaw>start?-2*PI:2*PI;
-  tour={t:0,same,duration:reduced.matches?0:same?1.5:3.4,start,pitch:camera.rotation.x,pos:camera.position.clone(),from};
-  if(same)Object.assign(selected.orbit,from);
+  tour={t:0,same:false,duration:reduced.matches?0:3.4,start,pitch:camera.rotation.x,pos:camera.position.clone(),from:ZERO};
 }
 function toggleTour(){
-  if(tour){
+  if(!ready)return;
+  if(tour&&!tour.single){
     if(tour.t<tour.duration&&!tour.same){
-      // Stop at the current camera location instead of finishing an interrupted approach.
       resetView();selected=null;free=true;target.copy(camera.position);
       yaw=camera.rotation.y;pitch=camera.rotation.x;hud();
     }
     stopTour();return;
   }
-  if(!ready)return;
   keys.clear();spin.set(0,0);
-  // During a station change the crosshair can still point at the previous wall.
-  const facing=cached||free?hit({clientX:innerWidth/2,clientY:innerHeight/2}):null;
-  paintOnly=false;cached=false;hud();
-  const id=selected?.id??facing??Math.max(0,Math.floor(stop/2)*2+(Math.sin(yaw)<-.1?1:0));
-  beginShot(id);
+  if(tour)tour.single=false;
+  else{
+    const facing=cached||free?hit({clientX:innerWidth/2,clientY:innerHeight/2}):null;
+    beginShot(selected?.id??facing??Math.max(0,Math.floor(stop/2)*2+(Math.sin(yaw)<-.1?1:0)));
+  }
   paused=false;motionState();
   $('#tour').setAttribute('aria-pressed','true');
   $('#tour').title='Turu durdur (C)';
 }
 $('#tour').onclick=toggleTour;
 const smooth=t=>t*t*t*(10+t*(6*t-15));
+function shotPose(w,t){
+  const ramp=(a,b)=>smooth(clamp((t-a)/(b-a),0,1));
+  const end=marks[w.id][4],release=1-ramp(10.1,SHOT_SECONDS);
+  const a=w.aim;
+  a.shot=ramp(0,2.8)*release;
+  a.yaw=(-Math.sign(end)*.33*ramp(0,3.4)+(end+Math.sign(end)*.33)*ramp(2.4,10.95))*release;
+  a.gaze=ramp(2.2,8.15);
+  a.lift=ramp(5.3,10.3);
+  a.pitch=a.zoom=a.px=a.py=0;
+}
 function advanceTour(dt){
-  if(!paused&&!dialog.open)tour.t+=dt;
+  if(paused||dialog.open||document.hidden)return;
+  if(tour.same&&tour.t===0&&!cached)return;
+  tour.t+=dt;
   const time=tour.t-tour.duration;
-  if(time>=10){
-    if(selected.id===works.length-1){Object.assign(selected.aim,ZERO);stopTour()}
-    else beginShot(selected.id+1);
-    return;
-  }
   const a=selected.aim;
-  if(time<0){
+  if(time>=SHOT_SECONDS){
+    Object.assign(a,ZERO);
+    if(tour.single||selected.id===works.length-1)stopTour();
+    else beginShot(selected.id+1);
+  }else if(time<0){
     const mix=1-smooth(tour.t/tour.duration);
     for(const k in ZERO)a[k]=tour.from[k]*mix;
-  }else if(!reduced.matches){
-    // Sweep from side to side with a small rise in the middle.
-    const t=time/10,arc=Math.sin(PI*t)**2;
-    const side=selected.s;
-    a.yaw=-side*(selected.id===1?1.18:.82)*Math.sin(2*PI*smooth(t));
-    a.pitch=.61*arc;
-    a.zoom=.095*arc;
-    a.px=a.py=0;
-  }
+  }else shotPose(selected,time);
 }
 function glide(){
   const t=tour.duration?smooth(Math.min(1,tour.t/tour.duration)):1;
@@ -1498,10 +1530,15 @@ function updateOrbit(w,dt){
     a.pitch=clamp(a.pitch+spin.y*(1-decay)/9,-.36,1.18);
     spin.multiplyScalar(decay);
   }
+  if(!tour){
+    a.shot=0;
+    if(!o.shot)a.gaze=a.lift=0;
+  }
   const k=drag||tour||reduced.matches?1:1-Math.exp(-dt*18);
   let changed=false;
   for(const key in a)if(o[key]!==a[key]){
-    o[key]=settle(o[key],a[key],k,.0001);changed=true;
+    const blend=!tour&&key==='shot'?1-Math.exp(-dt*5):k;
+    o[key]=settle(o[key],a[key],blend,.0001);changed=true;
   }
   return changed;
 }
@@ -1522,7 +1559,7 @@ function frame(){
     const dist=clamp(Math.max((OH/2+RAIL)*1.19/tanV,(OW/2+RAIL)*1.25/(tanV*camera.aspect)),4,2*HALF-2.7);
     target.copy(selected.C).addScaledVector(selected.N,dist);
   }
-  if(tour)glide();
+  if(tour&&!tour.same)glide();
   else{
     camera.position.lerp(target,ease);
     if(camera.position.distanceToSquared(target)<1e-5)camera.position.copy(target);
