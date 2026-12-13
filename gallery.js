@@ -1,5 +1,5 @@
 'use strict';
-// Mermerin Sesi: a dim Gothic nave whose frames open onto darkness, each with one statue in it.
+// Mermerin Sesi: a midnight nave of painted altarpieces and marble figures.
 // Each frame is a window: its statue is rendered from the visitor's own position (off-axis
 // projection), so it keeps depth and parallax; in front of a work the visitor can walk around it.
 const T=THREE,$=s=>document.querySelector(s),canvas=$('canvas');
@@ -10,16 +10,15 @@ const clock=new T.Clock(),clamp=T.MathUtils.clamp;
 const glf=n=>Number.isInteger(n)?n+'.0':String(n);
 
 /* ------------------------------------------------------------ layout (metres) */
-// A Gothic nave after Milan Cathedral: no piers between the pictures; the ribs spring from shafts on
-// corbels high above them, a two-light lancet fills every bay, and the pointed vault crowns at 32 m.
-const HALF=6.6,BAY=7.2,FIRST=7.4,BAYS=5,EYE=1.62;
-const OW=5,OH=10,RAIL=.5,OY=RAIL+OH/2;                        // frame opening; the frames stand on the floor
-const SPRING=21,RISE=HALF*Math.sqrt(3),CROWN=SPRING+RISE;     // equilateral pointed vault
+// Human eye height stays fixed as the bays and vault grow.
+const HALF=12,BAY=15,FIRST=16,BAYS=6,EYE=1.62;
+const OW=9.6,OH=19.2,RAIL=.78,OY=RAIL+OH/2;
+const SPRING=40,RISE=HALF*Math.sqrt(3),CROWN=SPRING+RISE;
 const Z_REAR=-(FIRST-1.5*BAY),Z_FAR=-(FIRST+(BAYS+.5)*BAY),LEN=Z_REAR-Z_FAR,ZMID=(Z_REAR+Z_FAR)/2;
-const DADO=1.05,COURSE=11.4,BAND=14.4,CORBEL=BAND+.9;         // dado, string courses, corbels
-const WIN_W=3.3,WIN_LO=15.6,WIN_SPRING=26.6,REVEAL=.7;        // clerestory lancets
-const ROSE_Y=23.4,ROSE_R=4.5;
-const stops=[0,...Array.from({length:9},(_,i)=>FIRST+i*BAY/2)];
+const DADO=1.2,COURSE=21.3,BAND=25.5;
+const WIN_W=6.4,WIN_LO=26.5,WIN_SPRING=48,REVEAL=1.35;
+const ROSE_Y=37,ROSE_R=8.2;
+const stops=[0,...Array.from({length:BAYS*2-1},(_,i)=>FIRST+i*BAY/2)];
 
 /* ------------------------------------------------------------ textures */
 const manager=new T.LoadingManager(),loader=new T.TextureLoader(manager);
@@ -30,6 +29,7 @@ function load(src,{srgb=true,wrapS=T.RepeatWrapping,wrapT=wrapS,mips=true}={}){
   if(!mips){t.generateMipmaps=false;t.minFilter=T.LinearFilter}
   return t;
 }
+const panels=ART.panels.map(src=>load(src,{wrapS:T.ClampToEdgeWrapping}));
 const tex={
   floor:load(ART.textures.floor),wall:load(ART.textures.wall),stone:load(ART.textures.stone),
   walnut:load(ART.textures.walnut),tracery:load(ART.textures.tracery),
@@ -113,11 +113,11 @@ function wallSweep(M,P,run){
 /* ------------------------------------------------------------ hall shaders */
 const P3=n=>Array.from({length:n},()=>new T.Vector3());
 const U={
-  pC:{value:P3(10)},pR:{value:P3(10)},pU:{value:P3(10)},pL:{value:P3(10)},
+  pC:{value:P3(BAYS*2)},pR:{value:P3(BAYS*2)},pU:{value:P3(BAYS*2)},pL:{value:P3(BAYS*2)},
   aC:{value:P3(4)},aR:{value:P3(4)},aU:{value:P3(4)},aL:{value:P3(4)},
-  sP:{value:P3(12)},sL:{value:P3(12)},sC:{value:P3(12)},sN:{value:P3(12)},sH:{value:P3(12)},
-  skyAmb:{value:new T.Color(.0026,.0029,.0038)},groundAmb:{value:new T.Color(.0022,.0016,.0014)},
-  fogColor:{value:new T.Color(.0012,.0009,.0009)},fogDensity:{value:.011},capL:{value:new T.Color(0,0,0)},
+  sP:{value:P3(BAYS*2+2)},sL:{value:P3(BAYS*2+2)},sC:{value:P3(BAYS*2+2)},sN:{value:P3(BAYS*2+2)},sH:{value:P3(BAYS*2+2)},
+  skyAmb:{value:new T.Color(.0021,.003,.0045)},groundAmb:{value:new T.Color(.0015,.0015,.0019)},
+  fogColor:{value:new T.Color(.0025,.0038,.006)},fogDensity:{value:.007},capL:{value:new T.Color(0,0,0)},
   noiseMap:{value:noiseMap},mirror:{value:null},res:{value:new T.Vector2(1,1)},
   floorMap:{value:tex.floor},wallMap:{value:tex.wall},stoneMap:{value:tex.stone},
   walnutMap:{value:tex.walnut},frameMap:{value:tex.frame},traceryMap:{value:tex.tracery},
@@ -125,9 +125,9 @@ const U={
   portalGain:{value:1},wallGain:{value:1},frameGain:{value:1},stoneGain:{value:1}
 };
 const HEAD=`
-#define NP 10
+#define NP ${BAYS*2}
 #define NA 4
-#define NS 12
+#define NS ${BAYS*2+2}
 #define PI 3.14159265
 ${Object.entries({HALF,SPRING,RISE,CROWN,BAY,FIRST,OW,OH,OY,RAIL,DADO,COURSE,BAND,WIN_W,WIN_LO,WIN_SPRING,REVEAL,
   ROSE_Y,ROSE_R,Z_FAR,Z_REAR}).map(([k,v])=>`#define ${k} ${glf(+v.toFixed(5))}`).join('\n')}
@@ -150,7 +150,7 @@ float rectFF(vec3 p,vec3 n,vec3 c,vec3 r,vec3 u){
 }
 vec3 areas(vec3 p,vec3 n){
   vec3 s=vec3(0.);
-  if(p.y<14.)for(int i=0;i<NP;i++){vec3 o=p-pC[i];if(dot(o,o)<400.)s+=pL[i]*rectFF(p,n,pC[i],pR[i],pU[i]);}
+  if(p.y<26.)for(int i=0;i<NP;i++){vec3 o=p-pC[i];if(dot(o,o)<1444.)s+=pL[i]*rectFF(p,n,pC[i],pR[i],pU[i]);}
   for(int i=0;i<NA;i++)s+=aL[i]*rectFF(p,n,aC[i],aR[i],aU[i]);
   return s;
 }
@@ -168,7 +168,7 @@ float beam(int i,vec3 p){
 vec3 spots(vec3 p,vec3 n){
   vec3 s=vec3(0.);
   for(int i=0;i<NS;i++){
-    vec3 o=p-sC[i];if(dot(o,o)>169.)continue;
+    vec3 o=p-sC[i];if(dot(o,o)>625.)continue;
     vec3 d=sP[i]-p;float q=dot(d,d);d*=inversesqrt(q);
     s+=sL[i]*beam(i,p)*max(dot(n,d),0.)/q;
   }
@@ -184,8 +184,11 @@ vec3 uplight(vec3 p,vec3 n){
   }
   return capL*s*smoothstep(Z_FAR,Z_FAR+3.,p.z)*smoothstep(Z_REAR,Z_REAR-3.,p.z);
 }
+float bayCentre(float z);
 vec3 light(vec3 p,vec3 n,float ao,float spotShade){
-  return (areas(p,n)+spots(p,n)*spotShade+uplight(p,n))*mix(1.,ao,.7)+mix(groundAmb,skyAmb,n.y*.5+.5)*ao;
+  vec3 toWax=vec3(sign(p.x)*(HALF-2.55)-p.x,.67-p.y,-bayCentre(-p.z+BAY*.5)+BAY*.5-p.z);
+  vec3 flame=vec3(.53,.19,.05)*max(0.,dot(normalize(toWax),n))/(.46+dot(toWax,toWax));
+  return (flame+areas(p,n)+spots(p,n)*spotShade+uplight(p,n))*mix(1.,ao,.7)+mix(groundAmb,skyAmb,n.y*.5+.5)*ao;
 }
 // Highlight of a rectangle in a glossy surface: the point of the rectangle nearest the mirror ray.
 float rectSpec(vec3 p,vec3 n,vec3 v,vec3 c,vec3 r,vec3 u,float shine){
@@ -207,12 +210,12 @@ float arch(vec2 q,float a,float sill,float spring){
 }
 // Clerestory lancet: the opening, then its two lights and the oculus over them (negative = glass).
 float lancet(vec2 q){return arch(q,WIN_W*.5,WIN_LO,WIN_SPRING);}
-#define MULL .1
+#define MULL .19
 float lights(vec2 q){
   float b=(WIN_W*.5-MULL)*.5,cx=MULL+b;
   return min(arch(q-vec2(cx,0.),b-.07,WIN_LO+.12,WIN_SPRING),arch(q+vec2(cx,0.),b-.07,WIN_LO+.12,WIN_SPRING));
 }
-vec2 oculus(){float b=(WIN_W*.5-MULL)*.5;return vec2(WIN_SPRING+b*1.732+.62,.5);}
+vec2 oculus(){float b=(WIN_W*.5-MULL)*.5;return vec2(WIN_SPRING+b*1.732+1.12,.97);}
 // Nearest clerestory bay centre (distance down the hall) for a point at hall depth z = -p.z.
 float bayCentre(float z){return FIRST+floor((z-FIRST)/BAY+.5)*BAY;}
 // Coursed ashlar: joint mask (1 on the stone, 0 in the joint), w = (along, up) in metres.
@@ -220,7 +223,7 @@ float ashlar(vec2 w){
   float row=floor(w.y/.62);vec2 f=fract(vec2(w.x/1.24+row*.5,w.y/.62));
   vec2 d=min(f,1.-f)*vec2(1.24,.62);return smoothstep(.006,.02,min(d.x,d.y));
 }
-vec3 stoneAlb(vec2 w){return texture2D(stoneMap,w*.23).rgb*vec3(.7,.63,.58)*stoneGain;}
+vec3 stoneAlb(vec2 w){return texture2D(stoneMap,w*.23).rgb*vec3(.55,.64,.78)*stoneGain;}
 `;
 const VS=`attribute float mat;varying vec3 vW;varying vec3 vN;varying vec2 vUv;varying float vMat;
 void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(modelMatrix)*normal);vUv=uv;vMat=mat;
@@ -231,14 +234,14 @@ floor:`uniform sampler2D mirror,roseMap;uniform vec2 res;
 void main(){
   vec3 p=vW,n=vec3(0.,1.,0.),v=normalize(cameraPosition-p);
   vec2 s=gl_FragCoord.xy/res;s.y=1.-s.y;
-  s+=(texture2D(noiseMap,p.xz*.37).rg-.5)*.004;
+  s+=(texture2D(noiseMap,p.xz*.37).rg-.5)*.006;
   vec3 refl=textureLod(mirror,s,1.6).rgb;
   float F=min(.04+.96*pow(1.-max(dot(n,v),0.),5.),.35);
   float ao=mix(.4,1.,smoothstep(0.,.8,HALF-abs(p.x)));
-  vec3 c=vec3(.009,.008,.0075)*(spots(p,n)+skyAmb)*ao+refl*F*.72*mix(.35,1.,ao);
+  vec3 c=vec3(.032,.037,.05)*(spots(p,n)+skyAmb)*ao+refl*F*.82*mix(.35,1.,ao);
   vec2 q=vec2(p.x,(p.z-Z_FAR)*.8-ROSE_Y)/ROSE_R;
   vec3 glass=textureLod(roseMap,.5+.5*q,3.2).rgb;
-  c+=glass*vec3(.019,.017,.029)*(1.-smoothstep(.88,1.,length(q)));
+  c+=glass*vec3(.006,.006,.011)*(1.-smoothstep(.88,1.,length(q)));
   gl_FragColor=vec4(fogged(c,p),1.);
 }`,
 // Side and end walls: damask behind the pictures, a blind arcade, then coursed stone up into the vault,
@@ -252,10 +255,10 @@ void main(){
   else if(length(vec2(p.x,h-ROSE_Y))<ROSE_R)discard;
   float ao=1.,shade=1.;vec3 alb;
   if(h<COURSE){
-    alb=texture2D(wallMap,vec2(along,h)/.95).rgb*vec3(1.,.92,.92)*wallGain;
+    alb=texture2D(wallMap,vec2(along,h)/.95).rgb*vec3(.6,.53,.62)*wallGain;
     ao=mix(.45,1.,smoothstep(DADO+.05,DADO+1.,h))*mix(.5,1.,smoothstep(COURSE,COURSE-1.4,h));
     if(side){
-      float zb=z-FIRST-BAY*clamp(floor((z-FIRST)/BAY+.5),0.,4.);
+      float zb=z-FIRST-BAY*clamp(floor((z-FIRST)/BAY+.5),0.,${glf(BAYS-1)});
       vec2 q=abs(vec2(zb,h-OY))-vec2(OW*.5+RAIL,OH*.5+RAIL);
       float df=length(max(q,0.))+min(max(q.x,q.y),0.);
       ao*=mix(.3,1.,smoothstep(0.,.5,df));
@@ -286,9 +289,11 @@ stone:`
 void main(){
   vec3 p=vW,n=normalize(vN);
   vec3 w=pow(abs(n),vec3(4.));w/=w.x+w.y+w.z;
-  vec3 alb=(texture2D(stoneMap,p.zy*.4).rgb*w.x+texture2D(stoneMap,p.xz*.4).rgb*w.y+texture2D(stoneMap,p.xy*.4).rgb*w.z)*vec3(.7,.63,.58)*stoneGain;
+  vec3 alb=(texture2D(stoneMap,p.zy*.4).rgb*w.x+texture2D(stoneMap,p.xz*.4).rgb*w.y+texture2D(stoneMap,p.xy*.4).rgb*w.z)*vec3(.55,.64,.78)*stoneGain;
   float ao=mix(1.,.55,vMat);
   vec3 c=alb*light(p,n,ao,1.);
+  vec3 moon=normalize(vec3(-sign(p.x),.48,.64));
+  c+=alb*vec3(.022,.032,.052)*pow(max(0.,dot(moon,n)),3.)*mix(.34,1.,smoothstep(0.,24.,p.y));
   gl_FragColor=vec4(fogged(c,p),1.);
 }`,
 dado:`uniform sampler2D floorMap;
@@ -298,14 +303,14 @@ void main(){
   vec3 alb=texture2D(floorMap,w*.34).rgb*1.2;
   float ao=mix(.55,1.,smoothstep(0.,.5,p.y));
   vec3 c=alb*mix(groundAmb,skyAmb,n.y*.5+.5)*ao;
-  for(int i=0;i<NP;i++){vec3 o=p-pC[i];if(dot(o,o)<400.)c+=pL[i]*rectSpec(p,n,v,pC[i],pR[i],pU[i],60.)*.06;}
+  for(int i=0;i<NP;i++){vec3 o=p-pC[i];if(dot(o,o)<1444.)c+=pL[i]*rectSpec(p,n,v,pC[i],pR[i],pU[i],60.)*.06;}
   gl_FragColor=vec4(fogged(c,p),1.);
 }`,
 // The vault webs carry painted tracery, as Milan's do; mat is the distance to the nearest rib.
 vault:`uniform sampler2D traceryMap;
 void main(){
   vec3 p=vW,n=normalize(vN);
-  vec3 alb=texture2D(traceryMap,vUv).rgb*vec3(.66,.62,.57)*stoneGain;
+  vec3 alb=texture2D(traceryMap,vUv).rgb*vec3(.38,.43,.54)*stoneGain;
   float ao=mix(.55,1.,smoothstep(0.,1.1,vMat));
   vec3 c=alb*light(p,n,ao,1.);
   gl_FragColor=vec4(fogged(c,p),1.);
@@ -314,29 +319,42 @@ frame:`uniform sampler2D frameMap,walnutMap;
 void main(){
   vec3 p=vW,n=normalize(vN),v=normalize(cameraPosition-p);
   vec3 alb=vMat<.5?texture2D(frameMap,vUv).rgb:texture2D(walnutMap,vUv*vec2(.6,1.)).rgb*.5;
-  float gold=smoothstep(.06,.16,alb.r-alb.b*1.6)*smoothstep(.1,.25,alb.r);
-  alb*=mix(frameGain,1.,gold);
+  float u=vUv.x;
+  float bead=pow(.5+.5*cos(vUv.y*${glf(2*PI*16)}),3.);
+  float ridge=abs(u-.5);
+  float gold=vMat>.5?0.:max(smoothstep(.24,.33,ridge),smoothstep(.024,.16,alb.r-alb.b));
+  float carving=.58+.42*bead+.26*cos(110.*u);
+  alb=mix(alb*frameGain,vec3(.88,.54,.19)*carving*(.48+alb.r),gold);
   vec3 c=alb*light(p,n,1.,1.)*(1.-.45*gold);
   vec3 sp=vec3(0.);
-  for(int i=0;i<NP;i++){vec3 o=p-pC[i];if(dot(o,o)<36.)sp+=pL[i]*rectSpec(p,n,v,pC[i],pR[i],pU[i],mix(14.,90.,gold));}
+  for(int i=0;i<NP;i++){vec3 o=p-pC[i];if(dot(o,o)<144.)sp+=pL[i]*rectSpec(p,n,v,pC[i],pR[i],pU[i],mix(14.,90.,gold));}
   for(int i=0;i<NS;i++){
-    vec3 o=p-sC[i];if(dot(o,o)>49.)continue;
+    vec3 o=p-sC[i];if(dot(o,o)>196.)continue;
     vec3 d=sP[i]-p;float q=dot(d,d);d*=inversesqrt(q);
     sp+=sL[i]*beam(i,p)/q*pow(max(dot(n,normalize(d+v)),0.),mix(16.,80.,gold))*max(dot(n,d),0.)*mix(.4,4.,gold);
   }
   c+=sp*mix(vec3(.03),alb*1.8,gold);
   gl_FragColor=vec4(fogged(c,p),1.);
 }`,
-portal:`uniform sampler2D view;uniform float brightness;
+portal:`uniform sampler2D view,painting;uniform float brightness,panel,relief,focus;
 void main(){
-  // Bias toward the finer mip at oblique angles. Limit local contrast near silhouettes.
-  vec3 c=texture2D(view,vUv,-.55).rgb;
-  vec3 soft=texture2D(view,vUv,1.55).rgb;
-  c+=clamp((c-soft)*.48,-c*.22,c*.16);
+  vec3 c;
+  // Fade through black. A painting never sits behind a statue.
+  if(relief<.5){
+    vec2 uv=vec2((panel+.5+(vUv.x-.5)*.946)/3.,.012+.976*vUv.y);
+    float pool=1.-smoothstep(.18,.72,length((vUv-vec2(.47,.67))*vec2(.95,1.08)));
+    c=texture2D(painting,uv,-.45).rgb*vec3(1.,.84,.67)*(.26+.89*pool);
+    c*=1.-smoothstep(0.,.5,relief);
+  }else{
+    vec3 marble=texture2D(view,vUv,-.55).rgb;
+    vec3 soft=texture2D(view,vUv,1.55).rgb;
+    c=marble+clamp((marble-soft)*.45,-marble*.2,marble*.14);
+    c*=smoothstep(.5,1.,relief);
+  }
   c*=portalGain*brightness;
   vec2 e=min(vUv,1.-vUv)*vec2(OW,OH);
-  c*=mix(.45,1.,smoothstep(0.,.1,min(e.x,e.y)));
-  gl_FragColor=vec4(c,1.);
+  c*=mix(.35,1.,smoothstep(0.,.34,min(e.x,e.y)));
+  gl_FragColor=vec4(mix(fogged(c,vW),c,focus),1.);
 }`,
 // Clerestory glass, set back in the wall: two lights under an oculus, carved stone between them.
 glass:`uniform sampler2D lancetMap,roseMap;uniform float glassGain;
@@ -369,7 +387,7 @@ void main(){
   vec3 t=texture2D(roseMap,q/(2.*ROSE_R)+.5).rgb;
   float sat=max(t.r,max(t.g,t.b))-min(t.r,min(t.g,t.b)),l=dot(t,vec3(.3,.59,.11));
   float stone=smoothstep(.2,.1,sat)*smoothstep(.18,.4,l)+step(ROSE_R-.03,length(q));
-  vec3 c=mix(t*t*glassGain,stoneAlb(q)*(.4+.6*l)*light(p,n,.8,1.),clamp(stone,0.,1.));
+  vec3 c=mix(t*t*glassGain*1.7,stoneAlb(q)*(.4+.6*l)*light(p,n,.8,1.),clamp(stone,0.,1.));
   gl_FragColor=vec4(fogged(c,p),1.);
 }`
 };
@@ -382,7 +400,7 @@ const M={
 };
 
 /* ------------------------------------------------------------ the hall */
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.05,160);
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.08,300);
 function add(geo,mat,x=0,y=0,z=0,ry=0,parent=scene){
   const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.y=ry;parent.add(m);return m;
 }
@@ -414,7 +432,7 @@ for(const [z,ry] of [[Z_FAR,0],[Z_REAR,PI]])add(new T.PlaneGeometry(2*HALF,CROWN
   add(MS.geometry(),M.stone);add(MD.geometry(),M.dado);
 }
 // Integrate the rose window's light along the visible part of each ray.
-const shaft=add(new T.BoxGeometry(2*ROSE_R,ROSE_Y+ROSE_R,36),new T.ShaderMaterial({
+const shaft=add(new T.BoxGeometry(2*ROSE_R,ROSE_Y+ROSE_R,60),new T.ShaderMaterial({
   uniforms:U,vertexShader:VS,side:T.BackSide,transparent:true,depthWrite:false,depthTest:false,blending:T.AdditiveBlending,
   fragmentShader:HEAD+`uniform sampler2D roseMap;
   void main(){
@@ -429,11 +447,37 @@ const shaft=add(new T.BoxGeometry(2*ROSE_R,ROSE_Y+ROSE_R,36),new T.ShaderMateria
       vec3 g=textureLod(roseMap,q*.5+.5,5.5).rgb;
       beam+=(g+vec3(.023,.019,.016))*(1.-smoothstep(.6,1.,length(q)))*smoothstep(0.,5.,p.y);
     }
-    gl_FragColor=vec4(beam*length(r)*end*.00012,1.);
+    gl_FragColor=vec4(beam*length(r)*end*.000052,1.);
   }`
-}),0,(ROSE_Y+ROSE_R)/2,Z_FAR+18);
+}),0,(ROSE_Y+ROSE_R)/2,Z_FAR+30);
 
 const timeUniform={value:0};
+// Layer thin shafts from the upper lancets. The falloff and broken bands
+// follow the glass, so the shafts stay put as the viewer moves.
+const rays=new T.Group();scene.add(rays);
+const rayMat=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+  uniforms:U,vertexShader:VS,fragmentShader:HEAD+`
+  void main(){
+    float t=vUv.y,u=vUv.x-.5;
+    float strip=texture2D(noiseMap,vec2(.93*u,.28)).r;
+    float bands=.28+.72*smoothstep(.37,.65,strip);
+    float gap=.85+.15*smoothstep(.0,.09,abs(u));
+    float edge=1.-smoothstep(.18,.5,abs(u));
+    float haze=smoothstep(.02,.53,t)*(1.-smoothstep(.78,1.,t));
+    float cut=smoothstep(0.,5.,abs(cameraPosition.z-vW.z));
+    gl_FragColor=vec4(vec3(.009,.0078,.0058),edge*bands*gap*haze*cut);
+  }`
+});
+for(const i of [1,4]){
+  const g=new T.PlaneGeometry(1,1),p=g.attributes.position;
+  for(let j=0;j<p.count;j++){
+    const t=p.getY(j)+.5;
+    p.setXYZ(j,4-16*t+p.getX(j)*(7-4.8*t),t*36,0);
+  }
+  add(g,rayMat,0,0,-(FIRST+i*BAY),0,rays);
+}
+
 function motes(count,width,height,depth){
   const geo=new T.BufferGeometry(),points=new Float32Array(count*3);
   for(let i=0;i<count;i++){
@@ -454,7 +498,7 @@ function motes(count,width,height,depth){
   }));
   return dust;
 }
-const dust=motes(820,10,14,LEN);dust.position.set(0,.25,ZMID);scene.add(dust);
+const dust=motes(5200,22,23,LEN);dust.position.set(0,.25,ZMID);scene.add(dust);
 
 // Vault: equilateral pointed quadripartite bays with level crowns. In each quarter bay, with u the
 // distance from the wall (0) to the crown line (1) and v from the transverse rib (0) to mid-bay (1),
@@ -491,7 +535,7 @@ const bounds=Array.from({length:BAYS+3},(_,k)=>Z_REAR-k*BAY);   // transverse ri
   add(MV.geometry(),M.vault);
 }
 // Ribs: a pear-shaped profile [across, down from the vault] swept along each rib's curve.
-const RIB=[[-.17,-.04],[-.17,.1],[-.13,.2],[-.06,.27],[0,.31],[.06,.27],[.13,.2],[.17,.1],[.17,-.04]];
+const RIB=[[-.17,-.04],[-.17,.1],[-.13,.2],[-.06,.27],[0,.31],[.06,.27],[.13,.2],[.17,.1],[.17,-.04]].map(([a,b])=>[a*2.3,b*2.5]);
 function sweep(Mm,prof,path,ao=0){ // path: [{p,b,o}] position, across axis, down axis (into the room)
   const ns=profileNormals(prof);let len=0;
   for(let k=0;k<path.length-1;k++){
@@ -551,22 +595,74 @@ function frames(points,side){ // build {p,b,o} along a polyline; o is the down/i
   sweep(MR,RIB.map(([a,b])=>[a*.8,b*.7]),[{p:V(0,CROWN,Z_REAR),b:V(1,0,0),o:V(0,-1,0)},{p:V(0,CROWN,Z_FAR),b:V(1,0,0),o:V(0,-1,0)}]);
   add(MR.geometry(),M.stone);
 }
-// The ribs land on clustered shafts that stand on carved corbels above the pictures; nothing comes down
-// between the frames.
+// Bundled stone piers flank every retable. Sweep the mouldings into pointed arches.
 {
-  const parts=[];
-  const lathe=(prof,seg=18)=>new T.LatheGeometry(prof.map(([r,y])=>new T.Vector2(r,y)),seg);
-  const corbel=lathe([[0,-.9],[.12,-.86],[.22,-.66],[.3,-.42],[.38,-.24],[.46,-.12],[.5,0],[.5,.08],[0,.08]]);
-  const capital=lathe([[0,0],[.24,0],[.27,.04],[.36,.24],[.48,.42],[.56,.48],[.56,.6],[0,.6]]);
-  for(const zb of bounds)for(const sx of [-1,1]){
-    const corner=zb===bounds[0]||zb===bounds[bounds.length-1],zf=corner?(zb===bounds[0]?-1:1):0;
-    const x=sx*(HALF-.2),z=zb+zf*.2,top=SPRING-.6,bot=CORBEL+.08;
-    parts.push([corbel,x,CORBEL,z]);parts.push([capital,x,top,z]);
-    for(const [dx,dz,r] of corner?[[0,0,.16]]:[[0,0,.17],[0,-.33,.12],[0,.33,.12]]){
-      const g=new T.CylinderGeometry(r,r,top-bot,14,1,true);parts.push([g,x+dx*sx,(top+bot)/2,z+dz]);
+  const piers=new Mesher(),arch=new Mesher();
+  const ring=(x,z,r,profile,steps=16)=>{
+    const path=Array.from({length:steps+1},(_,i)=>{
+      const a=i*2*PI/steps,d=V(Math.sin(a),0,Math.cos(a));
+      return {p:V(x,0,z).addScaledVector(d,r),b:V(0,1,0),o:d};
+    });
+    sweep(piers,profile,path);
+  };
+  const mould=[[0,.53],[.32,.53],[.42,.4],[.5,.4],[.68,.26],[.75,.35],[.86,.35],[1,.18],[1.18,.1],[1.26,.14],[1.36,0]];
+  const rim=[[-.72,-.12],[-.72,.2],[-.64,.34],[-.53,.35],[-.49,.23],[-.42,.3],[-.34,.5],[-.14,.56],[0,.65],[.14,.56],[.34,.5],[.42,.3],[.49,.23],[.53,.35],[.64,.34],[.72,.2],[.72,-.12]];
+  for(const z of bounds)for(const s of [-1,1]){
+    const x=s*(HALF-.84);
+    ring(x,z,1,[[0,0],[SPRING,0]]);
+    for(let i=0;i<10;i++){
+      const a=i*PI/5,r=i%2?.19:.32;
+      ring(x+.98*Math.cos(a),z+.98*Math.sin(a),r,[[0,0],[SPRING,0]],10);
     }
+    ring(x,z,1.18,mould);
+    for(const h of [COURSE-.35,SPRING])ring(x,z,1.18,mould.map(([y,r])=>[h-y,r]).reverse());
+    const arc=(span,h,rise,side,along)=>{
+      const pts=Array.from({length:33},(_,i)=>{
+        const a=PI*i/96;
+        return V(x,h,z).addScaledVector(along,2*span*(1-Math.cos(a))).setY(h+rise*Math.sin(a)/Math.sin(PI/3));
+      });
+      sweep(arch,rim,frames(pts,side));
+    };
+    arc(Math.abs(x),SPRING,RISE,V(0,0,1),V(-s,0,0));
+    for(const d of [-1,1])arc(BAY/2,COURSE-.35,10.8,V(1,0,0),V(0,0,d));
   }
-  for(const [g,x,y,z] of parts)add(g,M.stone,x,y,z);
+  add(piers.geometry(),M.stone);add(arch.geometry(),M.stone);
+}
+// Small groups of votives at the feet of the piers.
+{
+  const wax=new Mesher(),lights=[];
+  for(const z of bounds.slice(1,-1))for(const s of [-1,1])for(let i=0;i<7;i++){
+    const x=s*(HALF-2.44-.22*Math.cos(3*i)),y=.32+.42*Math.sin(i*7+z)**2,d=z+(i-3)*.24;
+    const path=Array.from({length:9},(_,j)=>{
+      const n=V(Math.cos(j*PI/4),0,Math.sin(j*PI/4));
+      return {p:V(x,0,d).addScaledVector(n,.064),b:V(0,1,0),o:n};
+    });
+    sweep(wax,[[.32,0],[y,0],[y,-.064]],path);
+    lights.push(x,y+.065,d);
+  }
+  add(wax.geometry(),new T.ShaderMaterial({vertexShader:VS,fragmentShader:`
+    varying vec2 vUv;
+    void main(){gl_FragColor=vec4(vec3(.075,.037,.012)*(.24+vUv.y),1.);}`}));
+  const flames=new T.BufferGeometry();
+  flames.setAttribute('position',new T.Float32BufferAttribute(lights,3));
+  scene.add(new T.Points(flames,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{time:timeUniform,res:U.res},
+    vertexShader:`uniform float time;uniform vec2 res;varying float gain;
+    void main(){
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      float flicker=.91+.09*sin(position.z*24.+time*4.);
+      float span=res.y*projectionMatrix[1][1]/gl_Position.w;
+      gl_PointSize=clamp(span,10.,190.);
+      gain=flicker*min(1.,span*.08);
+    }`,
+    fragmentShader:`varying float gain;
+    void main(){
+      vec2 q=gl_PointCoord-.5;
+      float halo=pow(1.-smoothstep(.0,.5,length(q)),4.);
+      float wick=1.-smoothstep(.012,.045,length(q*vec2(2.3,1.)));
+      gl_FragColor=vec4(vec3(1.,.42,.105)*(.036*halo+1.45*wick),gain);
+    }`
+  })));
 }
 // Clerestory: in every bay and on both sides, a lancet set back in the wall, with splayed reveals.
 {
@@ -620,7 +716,7 @@ const frameGeometry=(()=>{
     const c0=C[k],c1=C[(k+1)%4],o=O[k];
     for(let i=0;i<PROFILE.length-1;i++){
       const A=PROFILE[i],B=PROFILE[i+1],mat=A[2]||0,[na,nb]=ns[i];
-      const pt=(q,c)=>V(c[0]*(OW/2+q[0]),c[1]*(OH/2+q[0]),q[1]);
+      const pt=(q,c)=>V(c[0]*(OW/2+q[0]*2*RAIL),c[1]*(OH/2+q[0]*2*RAIL),q[1]*2*RAIL);
       const nv=n=>V(o[0]*n[0],o[1]*n[0],n[1]).normalize();
       const along=(q,c)=>{const p=pt(q,c);return(k%2?p.y:p.x)*(k===1||k===2?1:-1)};
       const uv=(q,c)=>mat?[along(q,c),q[1]*4]:[stripU(q[0]),along(q,c)/stripLen+.5];
@@ -636,7 +732,7 @@ const frameGeometry=(()=>{
 // per vertex (build_statues.py), so they cost nothing to draw and never shimmer. The lights live in
 // the statue's own space: orbiting the camera walks around a statue whose light stays where it is.
 const studioCamera=()=>{const c=new T.PerspectiveCamera();c.matrixAutoUpdate=true;return c};
-const STATUE_Z=2.5,BASE_Y=-OH/2+.62,FIG_H=9.7,FIG_W=5.8;
+const STATUE_Z=4.8,BASE_Y=-OH/2+1.19,FIG_H=18.6,FIG_W=11.1;
 // Decode a packed statue: delta-coded uint16 positions, back-referenced uint16 indices,
 // then the baked terms (occlusion, key, rim) and the key's shadow on the plinth top.
 async function unpackStatue(s){
@@ -689,6 +785,9 @@ void main(){
   float vein=texture2D(noise,vP.xy*1.3+vP.z*.7).r*.65+texture2D(noise,vP.zy*2.9+.3).g*.35;
   float grain=texture2D(noise,vP.xy*14.+vP.z*6.).b;
   vec3 alb=vec3(.86,.83,.78)*(1.-.18*smoothstep(.018,0.,abs(vein-.53))+.065*(grain-.5));
+  #ifdef CAST
+    alb*=mix(.46,1.,smoothstep(.07,.115,vP.y));
+  #endif
   gl_FragColor=vec4(lit(vP,n,normalize(eye-vP),alb,vB.x,vB.y,vB.z,26.)*gain,1.);
 }`,
 plinthVS:`varying vec3 vP;varying vec3 vN;void main(){vP=position;vN=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -703,19 +802,20 @@ void main(){
     ao=mix(.35,1.,smoothstep(0.,.05,max(max(foot.x-vP.x,vP.x-foot.y),max(foot.z-vP.z,vP.z-foot.w))));
   }
   vec3 c=lit(vP,n,normalize(eye-vP),alb,ao,ks,1.,90.)*exp(min(vP.y,0.)*depth);
+  c=c*.13+vec3(.018,.02,.028)*(.32+.68*max(0.,n.y))*exp(min(vP.y,0.)*depth);
   gl_FragColor=vec4(c*gain,1.);
 }`
 };
 const lightDir=(x,y,z)=>V(x,y,z).normalize();
 function buildRealm(id){
   const st=ART.statues[id],realm=new T.Scene();
-  const H=Math.min(FIG_H,FIG_W/(2*Math.max(-st.min[0],st.max[0])));
+  const H=1.32*Math.min(FIG_H,FIG_W/(2*Math.max(-st.min[0],st.max[0])));
   // The statue's own space: plinth top at y=0, figure height 1. Lights are fixed in it.
   const model=new T.Group();model.position.set(0,BASE_Y,-STATUE_Z);model.scale.setScalar(H);realm.add(model);
   const lit={keyDir:{value:V(...st.key)},rimDir:{value:V(...st.rim)},fillDir:{value:lightDir(.62,.12,.78)},
     keyC:{value:new T.Color(1,.93,.82)},rimC:{value:new T.Color(.72,.8,1)},fillC:{value:new T.Color(.8,.86,1)},
     ambC:{value:new T.Color(1,1,1)},eye:{value:V(0,0,0)},gain:{value:1}};
-  const statueMat=new T.ShaderMaterial({uniforms:{...lit,noise:{value:noiseMap}},vertexShader:RS.statueVS,
+  const statueMat=new T.ShaderMaterial({defines:id<2?{CAST:1}:{},uniforms:{...lit,noise:{value:noiseMap}},vertexShader:RS.statueVS,
     fragmentShader:RS.light+RS.statueFS,side:T.DoubleSide});
   const w={realm,model,H,statueMat,lit,pivot:V(0,BASE_Y+H*.5,-STATUE_Z),
     orbit:{yaw:0,pitch:0,zoom:0,px:0,py:0},aim:{yaw:0,pitch:0,zoom:0,px:0,py:0}};
@@ -726,8 +826,11 @@ function buildRealm(id){
     const plinthMat=new T.ShaderMaterial({uniforms:{...lit,map:{value:tex.floor},shade:{value:shadow},
       foot:{value:new T.Vector4(...foot)},span:{value:st.plinth[1]},depth:{value:H*.42}},
       vertexShader:RS.plinthVS,fragmentShader:RS.light+RS.plinthFS});
-    for(const [dx,h,dz,y] of [[.06*u,.16*u,.06*u,-.16*u],[.02*u,.05*u,.02*u,-.21*u],[0,3*u,0,-3.21*u]]){
-      const b=new T.Mesh(new T.BoxGeometry(2*hx+dx*2,h,2*hz+dz*2),plinthMat);b.position.y=y+h/2;model.add(b);
+    for(let i=0;i<9;i++){
+      const step=i*.43*u;
+      const g=new T.BoxGeometry(2*(hx+step),.22*u,2*(hz+step));
+      g.translate(0,-(i+.5)*.22*u,0);
+      model.add(new T.Mesh(g,plinthMat));
     }
     w.plinthMat=plinthMat;
   });
@@ -736,6 +839,8 @@ function buildRealm(id){
 
 /* ------------------------------------------------------------ works: frame + window + realm */
 const works=[],pickable=[];
+// A null slot always displays sculpture, including in the nave.
+const panelIds=[0,null,1,null,2,3,8,4,null,7,5,6];
 const portalGeo=new T.PlaneGeometry(OW+.03,OH+.03);
 for(let k=0;k<BAYS;k++)for(const s of [-1,1]){
   const id=k*2+(s+1)/2,z=-(FIRST+k*BAY);
@@ -746,7 +851,9 @@ for(let k=0;k<BAYS;k++)for(const s of [-1,1]){
   const frame=new T.Mesh(frameGeometry,M.frame);holder.add(frame);
   const rt=new T.WebGLRenderTarget(4,7,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,magFilter:T.LinearFilter});
   rt.texture.anisotropy=aniso;
-  const portal=new T.Mesh(portalGeo,hallMaterial('portal',{view:{value:rt.texture},brightness:{value:1}}));portal.position.z=.05;holder.add(portal);
+  const tile=panelIds[id]??0;
+  const portal=new T.Mesh(portalGeo,hallMaterial('portal',{view:{value:rt.texture},brightness:{value:1},
+    painting:{value:panelIds[id]===null?null:panels[Math.floor(tile/3)]},panel:{value:tile%3},relief:{value:panelIds[id]===null?1:0},focus:{value:0}}));portal.position.z=.05;holder.add(portal);
   // Cover the expensive wall shader with the opaque frames first.
   portal.renderOrder=-2;frame.renderOrder=-1;
   portal.userData.id=frame.userData.id=id;pickable.push(portal,frame);
@@ -767,7 +874,7 @@ for(const w of works){
   U.sC.value[w.id].copy(w.C).setX(w.s*HALF);U.sN.value[w.id].copy(w.N);U.sH.value[w.id].set(OW/2+RAIL+.12,OH/2+RAIL+.12,.75);
 }
 // A broad, soft wash on the lower end walls from lamps high over the hall.
-for(const [i,z,dir] of [[10,Z_FAR,1],[11,Z_REAR,-1]]){
+for(const [i,z,dir] of [[12,Z_FAR,1],[13,Z_REAR,-1]]){
   U.sP.value[i].set(0,COURSE+.45,z+dir*14);U.sC.value[i].set(0,6,z);U.sN.value[i].set(0,0,dir);U.sH.value[i].set(HALF-1.6,4.6,3.2);
 }
 // Hidden coves on the string course wash the blind arcade and the clerestory; the uplights on the
@@ -828,7 +935,7 @@ function bloom(){
 
 /* ------------------------------------------------------------ light levels */
 // The balance between the hall and its windows, in one place (linear values, before exposure).
-const LOOK={exposure:3.2,bloom:.08,knee:.6,portal:.35,key:.72,rim:.49,fill:.069,amb:.013,cap:.34,glass:.32,spot:24,wash:6,cove:.74,ends:.8,ambient:7,wall:1.9,frame:1.6,stone:.84};
+const LOOK={exposure:2.85,bloom:.115,knee:.39,portal:.31,key:.62,rim:.34,fill:.038,amb:.008,cap:.42,glass:.27,spot:86,wash:5,cove:.49,ends:.5,ambient:3.15,wall:1.2,frame:1.15,stone:1.05};
 function applyLook(o){
   Object.assign(LOOK,o);
   for(const w of works){
@@ -836,15 +943,21 @@ function applyLook(o){
     U.sL.value[w.id].set(1,.74,.5).multiplyScalar(LOOK.spot);
   }
   for(const w of works){   // the statues: one hard key, a cool rim, and very little else
-    const l=w.lit;l.keyC.value.setRGB(1,.93,.82).multiplyScalar(LOOK.key);l.rimC.value.setRGB(.72,.8,1).multiplyScalar(LOOK.rim);
+    const l=w.lit;
+    l.keyC.value.setRGB(1,.81,.58).multiplyScalar(LOOK.key);
+    l.rimC.value.setRGB(.72,.8,1).multiplyScalar(LOOK.rim);
+    if(w.id===1){
+      l.keyC.value.setRGB(.21,.32,.51);
+      l.rimC.value.setRGB(.84,.55,.29);
+    }
     l.fillC.value.setRGB(.8,.86,1).multiplyScalar(LOOK.fill);l.ambC.value.setRGB(1,.98,.95).multiplyScalar(LOOK.amb);
   }
-  for(const i of [10,11])U.sL.value[i].set(1,.74,.5).multiplyScalar(LOOK.wash);
+  for(const i of [12,13])U.sL.value[i].set(1,.74,.5).multiplyScalar(LOOK.wash);
   U.aL.value[0].set(1,.6,.32).multiplyScalar(LOOK.cove);U.aL.value[1].copy(U.aL.value[0]);
   U.aL.value[2].set(1,.6,.32).multiplyScalar(LOOK.ends);U.aL.value[3].copy(U.aL.value[2]);
-  U.skyAmb.value.setRGB(.0026,.0029,.0038).multiplyScalar(LOOK.ambient);
-  U.groundAmb.value.setRGB(.0022,.0016,.0014).multiplyScalar(LOOK.ambient);
-  U.capL.value.setRGB(1,.62,.34).multiplyScalar(LOOK.cap);U.glassGain.value=LOOK.glass;
+  U.skyAmb.value.setRGB(.0021,.003,.0045).multiplyScalar(LOOK.ambient);
+  U.groundAmb.value.setRGB(.0015,.0015,.0019).multiplyScalar(LOOK.ambient);
+  U.capL.value.setRGB(.53,.66,1).multiplyScalar(LOOK.cap);U.glassGain.value=LOOK.glass;
   U.portalGain.value=LOOK.portal;U.wallGain.value=LOOK.wall;U.frameGain.value=LOOK.frame;U.stoneGain.value=LOOK.stone;
   finish.uniforms.exposure.value=LOOK.exposure;finish.uniforms.amount.value=LOOK.bloom;prefilter.uniforms.knee.value=LOOK.knee;
 }
@@ -858,13 +971,19 @@ const ZERO={yaw:0,pitch:0,zoom:0,px:0,py:0};
 // Fit the projected silhouette, including outstretched arms and wings. A 3D box
 // wastes much of the narrow opening on the diagonal poses.
 const clipFromModel=new T.Matrix4(),angles=new T.Euler();
-function placeEye(w,x,y,z,o=ZERO,eye=w.eye){
-  z=Math.max(2.9,z);
-  const n=.1,radius=z+STATUE_Z;
+function placeEye(w,x,o=ZERO,eye=w.eye){
+  const n=.1;
+  // Start at the foot of the sculpture. Orbit about the figure, with the lens
+  // aimed up and the silhouette fitted after the perspective transformation.
+  const radius=w.H*.845;
+  const z=radius-STATUE_Z,y=w.pivot.y;
+  const rise=Math.asin((w.H*.5-EYE)/radius);
   const distance=1-.3*o.zoom;
-  const tilt=Math.asin(clamp((BASE_Y-.95-w.pivot.y)/(radius*distance),-1,1))-Math.atan2(y-w.pivot.y,radius);
-  eye.quaternion.setFromEuler(angles.set(-Math.max(tilt,o.pitch),o.yaw,0,'YXZ'));
+  const tilt=Math.asin(clamp((BASE_Y-.25-w.pivot.y)/(radius*distance),-1,1));
+  eye.quaternion.setFromEuler(angles.set(-Math.max(tilt,o.pitch-rise),o.yaw,0,'YXZ'));
   eye.position.set(x,y,z).sub(w.pivot).multiplyScalar(distance).applyQuaternion(eye.quaternion).add(w.pivot);
+  // Shift the lens up from a low viewpoint to keep the upper body imposing.
+  eye.rotateX(-.33*(1-T.MathUtils.smoothstep(o.pitch,0,.59)));
   eye.updateMatrixWorld();
   eye.projectionMatrix.makePerspective((-OW/2-x)*n/z,(OW/2-x)*n/z,(OH/2-y)*n/z,(-OH/2-y)*n/z,n,200);
   w.model.worldToLocal(w.lit.eye.value.copy(eye.position));
@@ -877,12 +996,12 @@ function placeEye(w,x,y,z,o=ZERO,eye=w.eye){
     const u=(m[0]*a+m[4]*b+m[8]*c+m[12])/d,v=(m[1]*a+m[5]*b+m[9]*c+m[13])/d;
     left=Math.min(left,u);right=Math.max(right,u);bottom=Math.min(bottom,v);top=Math.max(top,v);
   }
-  const scale=Math.min(1.19*distance,1.79/(right-left),1.74/(top-bottom));
+  const scale=Math.min(1.36*distance,1.79/(right-left),1.74/(top-bottom));
   const halfW=(right-left)*scale*.5,halfH=(top-bottom)*scale*.5;
   const zoom=1/(1-o.zoom);
   // Leave some parallax in the lateral views. Constrain detail panning to the artwork.
   const cx=clamp((left+right)*scale*.24,halfW-.9,.9-halfW);
-  const cy=clamp((top+bottom)*scale*.1+.018,halfH-.86,.9-halfH);
+  const cy=clamp((top+bottom)*scale*.06-.045,halfH-.86,.9-halfH);
   const sx=Math.min(halfW*.8,Math.max(0,o.zoom)+.9-halfW);
   const sy=Math.min(halfH*.8,Math.max(0,o.zoom)+.9-halfH);
   const px=clamp(2*o.px/OW,cx-sx,cx+sx);
@@ -895,14 +1014,9 @@ function placeEye(w,x,y,z,o=ZERO,eye=w.eye){
 }
 function renderWindow(w){
   const e=tmp.copy(camera.position).sub(w.C);
-  const x=1.7*Math.tanh(e.dot(w.X)*.45/1.7),y=-1.15+1.6*Math.tanh(e.y*.5/1.6);
-  placeEye(w,x,y,e.dot(w.N),w.orbit);
-  if(selected===w){
-    if(studio.parent!==w.realm)w.realm.add(studio);
-    studio.visible=true;
-  }
+  const x=.74*Math.tanh(e.dot(w.X)*.14);
+  placeEye(w,x,w.orbit);
   renderer.setRenderTarget(w.rt);renderer.render(w.realm,w.eye);
-  studio.visible=false;
   w.last.copy(camera.position);
 }
 function renderWindows(moving,ease){
@@ -910,14 +1024,20 @@ function renderWindows(moving,ease){
   for(const w of works){
     const focus=selected===w;
     w.focus=settle(w.focus,focus?1:0,ease,.001);
+    const u=w.portal.material.uniforms;
+    u.focus.value=w.focus;
+    const relief=panelIds[w.id]===null||(focus&&!paintOnly)?1:0;
+    u.relief.value=settle(u.relief.value,relief,ease,.001);
+    if(w.focus!==(focus?1:0)||u.relief.value!==relief)fading=true;
     if(!hallFrustum.intersectsObject(w.portal)&&!mirrorFrustum.intersectsObject(w.portal))continue;
     const e=tmp.copy(camera.position).sub(w.C),z=e.dot(w.N);
     if(z<.2)continue;
     const x=Math.abs(e.dot(w.X));
     const light=w.portal.material.uniforms.brightness;
-    const level=selected?(focus?1:.085):clamp(11/Math.max(10,x),.3,1)**1.8;
+    const level=selected?(focus?1:.065):clamp(23/Math.max(20,x),.35,1)**1.35;
     light.value=settle(light.value,level,ease,.002);
     if(light.value!==level)fading=true;
+    if(!focus&&!u.relief.value)continue;
     // Distant frames shift by less than a pixel over short steps. Refresh all at rest.
     const d=Math.hypot(z,Math.max(0,x-OW/2));
     const threshold=moving&&!focus?Math.max(0,d-10)*.068:0;
@@ -933,29 +1053,6 @@ function renderWindows(moving,ease){
   return fading;
 }
 
-// Depth references live inside the selected window only.
-const studio=new T.Group();
-const ground=add(new T.CircleGeometry(25,96),new T.ShaderMaterial({
-  uniforms:U,vertexShader:VS,fragmentShader:`uniform sampler2D floorMap;varying vec3 vW;
-  void main(){
-    vec2 p=vW.xz-vec2(0.,-${glf(STATUE_Z)});float r=length(p);
-    vec3 stone=texture2D(floorMap,p*.12).rgb;
-    float line=min(abs(r-4.),abs(r-4.14));
-    vec3 c=(stone*.045+vec3(.005,.0035,.0028))*smoothstep(1.,4.,r);
-    c+=vec3(.045,.027,.009)*(1.-smoothstep(.009,.009+fwidth(r),line));
-    gl_FragColor=vec4(c*(1.-smoothstep(4.,15.,r)),1.);
-  }`
-}),0,BASE_Y-1.14,0,0,studio);ground.rotation.x=-PI/2;
-const column=new T.CylinderGeometry(.58,.76,22,32),bronze=new T.ShaderMaterial({
-  vertexShader:VS,fragmentShader:`varying vec3 vW;varying vec3 vN;
-  void main(){
-    float edge=pow(max(0.,dot(normalize(vN),normalize(vec3(-.8,.0,.5)))),5.);
-    gl_FragColor=vec4(vec3(.014,.009,.005)*(.12+edge)*smoothstep(-5.,2.,vW.y),1.);
-  }`
-});
-for(let i=0;i<20;i++)add(column,bronze,28*Math.sin(i*PI/10),5.45,28*Math.cos(i*PI/10),0,studio);
-studio.position.z=-STATUE_Z;
-studio.visible=false;
 // Collection thumbnails, rendered from the statues themselves the first time the collection opens.
 async function makeThumbs(){
   const eye=studioCamera();
@@ -970,7 +1067,7 @@ void main(){vec3 c=aces(texture2D(src,vUv).rgb*exposure);gl_FragColor=vec4(mix(c
     if(w.thumb.style.backgroundImage)continue;
     await new Promise(requestAnimationFrame);
     if(!dialog.open)break;
-    placeEye(w,0,-1.3,10,ZERO,eye);
+    placeEye(w,0,ZERO,eye);
     renderer.setRenderTarget(src);renderer.render(w.realm,eye);pass(tone,out);
     renderer.readRenderTargetPixels(out,0,0,W,H,px);
     for(let y=0;y<H;y++)img.data.set(px.subarray((H-1-y)*W*4,(H-y)*W*4),y*W*4);
@@ -981,7 +1078,7 @@ void main(){vec3 c=aces(texture2D(src,vUv).rgb*exposure);gl_FragColor=vec4(mix(c
 }
 
 /* ------------------------------------------------------------ interaction */
-let stop=0,selected=null,yaw=0,pitch=.215,drag=null,free=false;
+let paintOnly=false,stop=0,selected=null,yaw=0,pitch=.308,drag=null,free=false;
 const target=new T.Vector3(),ray=new T.Raycaster(),dialog=$('dialog');
 camera.position.set(0,EYE,0);camera.rotation.order='YXZ';camera.rotation.x=pitch;
 const pad=n=>String(n).padStart(2,'0');
@@ -1004,8 +1101,8 @@ function resize(){
     const bw=Math.max(1,W>>(i+2)),bh=Math.max(1,H>>(i+2));bloomDown[i].setSize(bw,bh);bloomUp[i].setSize(bw,bh);
   }
   camera.aspect=w/h;
-  stops[0]=-T.MathUtils.smoothstep(camera.aspect,.55,1.45)*2.9-.22;
-  tanV=Math.min(1.19,Math.max(.59,1.02/camera.aspect));
+  stops[0]=-T.MathUtils.smoothstep(camera.aspect,.55,1.45)*1.45-4.7;
+  tanV=Math.min(1.38,Math.max(.675,1.08/camera.aspect));
   camera.fov=2*Math.atan(tanV)*180/PI;camera.updateProjectionMatrix();
 }
 onresize=resize;resize();camera.position.z=-stops[0];
@@ -1016,6 +1113,9 @@ function hud(){
   $('.line i').style.width=100*(idx+1)/count+'%';
   $('#prev').disabled=!idx;$('#next').disabled=idx===count-1;
   $('#back').hidden=!selected;
+  $('#layer').hidden=!selected||panelIds[selected.id]===null;
+  $('#layer').setAttribute('aria-pressed',String(paintOnly));
+  $('#layer').title=$('#layer').ariaLabel=paintOnly?'Heykeli göster':'Tabloyu göster';
   $('#step').hidden=!!selected||stop===stops.length-1||Math.cos(yaw)<.8||Math.abs(pitch)>.32;
   $('#end').hidden=!!selected||stop!==stops.length-1||Math.cos(yaw)<.8;
 }
@@ -1033,13 +1133,13 @@ function walk(n,reset=false){
   const leaving=!!selected;
   selected=null;stop=clamp(n,0,stops.length-1);
   if(reset||leaving||!stop||stop===stops.length-1){
-    turnTo(0);pitch=!stop ? .215 : stop===stops.length-1 ? .36 : .125;
+    turnTo(0);pitch=!stop ? .308 : stop===stops.length-1 ? .91 : .245;
   }
   free=false;hud();
 }
 function inspect(id,gliding=false){
   if(!gliding)stopTour();
-  resetView();selected=works[id];stop=selected.stop;selected.last.x=Infinity;cached=false;
+  paintOnly=false;resetView();selected=works[id];stop=selected.stop;selected.last.x=Infinity;cached=false;
   turnTo(-selected.s*PI/2);pitch=0;hud();
 }
 function move(dir){
@@ -1047,8 +1147,10 @@ function move(dir){
   if(selected){const next=works[selected.id+dir];if(next)inspect(next.id)}
   else walk(stop+dir);
 }
+function togglePainting(){stopTour();paintOnly=!paintOnly;cached=false;hud()}
+$('#layer').onclick=togglePainting;
 $('#home').onclick=()=>walk(0,true);
-$('#leftWork').onclick=()=>inspect(8);$('#rightWork').onclick=()=>inspect(9);
+$('#leftWork').onclick=()=>inspect(10);$('#rightWork').onclick=()=>inspect(11);
 $('#prev').onclick=()=>move(-1);$('#next').onclick=()=>move(1);
 $('#back').onclick=()=>walk(stop);$('#step').onclick=()=>walk(stop+1,true);
 let loadingThumbs=false,statuesLoaded=false;
@@ -1066,7 +1168,8 @@ for(const w of works){
   const btn=document.createElement('button'),thumb=document.createElement('span');
   w.thumb=thumb;btn.title=w.credit;
   btn.append(thumb,w.title);btn.onclick=()=>{dialog.close();inspect(w.id)};$('#list').append(btn);
-  const li=document.createElement('li');li.textContent=w.title+' — '+w.credit;$('#credits').append(li);
+  const link=document.createElement('a');link.href=ART.statues[w.id].source;link.textContent=w.title;
+  const li=document.createElement('li');li.append(link,' — '+w.credit);$('#credits').append(li);
 }
 function hit(e){
   ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2),camera);
@@ -1075,8 +1178,8 @@ function hit(e){
 const touches=new Map(),keys=new Set(),spin=new T.Vector2(),pointer=new T.Vector2();
 function travel(right,up,forward){
   if(!free){target.copy(camera.position);free=true}
-  target.x=clamp(target.x+right*Math.cos(yaw)-forward*Math.sin(yaw),-HALF+.85,HALF-.85);
-  target.y=clamp(target.y+up,.55,11);
+  target.x=clamp(target.x+right*Math.cos(yaw)-forward*Math.sin(yaw),-HALF+2.7,HALF-2.7);
+  target.y=clamp(target.y+up,.55,WIN_LO);
   target.z=clamp(target.z-right*Math.sin(yaw)-forward*Math.cos(yaw),Z_FAR+1,Z_REAR-.25);
   const i=stops.reduce((best,d,j)=>Math.abs(d+target.z)<Math.abs(stops[best]+target.z)?j:best,0);
   if(i!==stop){stop=i;hud()}
@@ -1087,11 +1190,13 @@ function framePoint(x,y){
 }
 function pan(dx,dy){
   if(!selected){travel(-dx*12/innerHeight,dy*12/innerHeight,0);return}
+  if(paintOnly)togglePainting();
   const a=selected.aim,h=selected.H;
   const scale=(1-a.zoom)*2*tanV*camera.position.distanceTo(selected.C)/innerHeight;
   a.px=clamp(a.px-dx*scale,-h*.34,h*.34);a.py=clamp(a.py+dy*scale,-h*.5,h*.5);
 }
 function zoomBy(f,uv){
+  if(paintOnly)togglePainting();
   const a=selected.aim,h=selected.H,old=a.zoom;
   a.zoom=clamp(1-(1-old)*Math.exp(-f*.15),-.32,.59);
   const span=a.zoom-old;
@@ -1142,6 +1247,7 @@ canvas.onpointermove=e=>{
   if(drag.outside)return;
   if(drag.pan){pan(dx,dy);return}
   if(selected){
+    if(paintOnly)togglePainting();
     const a=selected.aim;
     const ax=-dx*2.6/Math.min(innerWidth*.8,innerHeight*.4),ay=dy*1.9/innerHeight;
     a.yaw+=ax;a.pitch=clamp(a.pitch+ay,-.36,1.18);
@@ -1180,8 +1286,9 @@ function steer(dt){
   if(!keys.size||dialog.open)return;
   const axis=(p,n)=>Number(keys.has(p))-Number(keys.has(n));
   const x=axis('d','a'),y=axis('e','q'),z=axis('w','s');
-  if(!selected){travel(x*dt*6,y*dt*5,z*dt*6);return}
+  if(!selected){travel(x*dt*10,y*dt*8,z*dt*10);return}
   spin.set(0,0);
+  if(paintOnly)togglePainting();
   const a=selected.aim;
   a.yaw-=x*dt*1.8;a.pitch=clamp(a.pitch+y*dt*1.2,-.36,1.18);
   if(z)zoomBy(z*dt*6);
@@ -1236,6 +1343,7 @@ function toggleTour(){
   keys.clear();spin.set(0,0);
   // During a station change the crosshair can still point at the previous wall.
   const facing=cached||free?hit({clientX:innerWidth/2,clientY:innerHeight/2}):null;
+  paintOnly=false;cached=false;hud();
   const id=selected?.id??facing??Math.max(0,Math.floor(stop/2)*2+(Math.sin(yaw)<-.1?1:0));
   beginShot(id);
   paused=false;motionState();
@@ -1261,8 +1369,8 @@ function advanceTour(dt){
     const t=time/10,arc=Math.sin(PI*t)**2;
     const side=selected.s;
     a.yaw=-side*(selected.id===1?1.18:.82)*Math.sin(2*PI*smooth(t));
-    a.pitch=.32*arc;
-    a.zoom=.036*arc;
+    a.pitch=.61*arc;
+    a.zoom=.095*arc;
     a.px=a.py=0;
   }
 }
@@ -1372,6 +1480,12 @@ function motionState(){
 $('#motion').onclick=()=>{paused=!paused;motionState()};
 reduced.onchange=()=>{paused=reduced.matches;motionState()};
 hud();motionState();scene.updateMatrixWorld();
+function openWork(){
+  const id=Number(location.hash.slice(1))-1;
+  if(works[id])inspect(id);
+}
+onhashchange=openWork;
+openWork();
 
 /* ------------------------------------------------------------ frame loop */
 function settle(v,goal,k,eps){return Math.abs(goal-v)<eps?goal:v+(goal-v)*k}
@@ -1405,7 +1519,7 @@ function frame(){
   steer(dt);
   if(!free)target.set(0,EYE,-stops[stop]);
   if(selected){
-    const dist=clamp(Math.max(6.55/tanV,3.82/(tanV*camera.aspect)),3.5,2*HALF-1.2);
+    const dist=clamp(Math.max((OH/2+RAIL)*1.19/tanV,(OW/2+RAIL)*1.25/(tanV*camera.aspect)),4,2*HALF-2.7);
     target.copy(selected.C).addScaledVector(selected.N,dist);
   }
   if(tour)glide();
@@ -1444,9 +1558,9 @@ function frame(){
     mirrorFrustum.setFromProjectionMatrix(pm.multiplyMatrices(reflected.projectionMatrix,reflected.matrixWorldInverse));
     const fading=renderWindows(!atRest,ease);
     if(atRest||now-lastMirror>=1/24){
-      shaft.visible=dust.visible=floor.visible=false;
+      rays.visible=shaft.visible=dust.visible=floor.visible=false;
       renderer.setRenderTarget(mirror);renderer.render(scene,reflected);
-      shaft.visible=dust.visible=floor.visible=true;
+      rays.visible=shaft.visible=dust.visible=floor.visible=true;
       lastMirror=now;
     }
     renderer.setRenderTarget(hdr);renderer.render(scene,camera);

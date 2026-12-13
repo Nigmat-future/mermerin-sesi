@@ -57,6 +57,9 @@ dialog::backdrop{background:#070407c7;backdrop-filter:blur(14px)}
 #list span{width:100%;aspect-ratio:1/2;background-size:cover;background-position:center;transition:filter .25s;filter:brightness(.84)}
 #list button:hover span{filter:brightness(1.1)}
 details{margin-top:28px;font:12px/1.6 Georgia;color:#cdbcaa}summary{cursor:pointer;letter-spacing:.06em}
+dialog a{color:#dec096}
+#layer{position:fixed;left:3.5%;bottom:12%;background:#0d0c0ace}
+#layer[aria-pressed=true]{color:#ffda94}
 #credits{margin:10px 0 0;padding-left:20px}
 [hidden]{display:none!important}
 @media(max-width:660px){
@@ -84,16 +87,17 @@ details{margin-top:28px;font:12px/1.6 Georgia;color:#cdbcaa}summary{cursor:point
 <button id="step" aria-label="Koridorda ilerle"><svg viewBox="0 0 78 54"><ellipse cx="39" cy="30" rx="35" ry="15" fill="#fff" fill-opacity=".045" stroke-opacity=".47"/><path d="m24 32 15-7 15 7" stroke-width="2"/></svg></button>
 <footer>
 <h1 aria-live="polite"></h1>
-<div class="row"><span id="number">01</span><div class="line"><i></i></div><span class="dim" id="total">10</span></div><div class="controls">
+<div class="row"><span id="number">01</span><div class="line"><i></i></div><span class="dim" id="total">12</span></div><div class="controls">
 <button class="circle" id="prev" aria-label="Geri"><svg viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></button>
 <button class="circle" id="next" aria-label="İleri"><svg viewBox="0 0 24 24"><path d="M12 21V3m-7 7 7-7 7 7"/></svg></button>
 </div></footer>
 <div id="status" role="status" aria-label="Yükleniyor"></div>
 <div id="end" hidden><button id="leftWork">Belvedere Apollonu</button><button id="home">Başa dön</button><button id="rightWork">Delfi Arabacısı</button></div>
+<button id="layer" class="circle" hidden><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><circle cx="9" cy="9" r="1.6"/><path d="m3 17 5-4 3 3 5-6 5 6"/></svg></button>
 <button id="back" aria-label="Galeriye dön" title="Galeriye dön" class="circle" hidden><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
 </main>
-<dialog><h2>Koleksiyon</h2><button id="close" class="circle" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button><div id="list"></div><details><summary>Kaynaklar ve lisanslar</summary><ol id="credits"></ol></details></dialog>
+<dialog><h2>Koleksiyon</h2><button id="close" class="circle" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button><div id="list"></div><details><summary>Kaynaklar ve lisanslar</summary><p>Tablolar bu galeri için yapay zekâ ile oluşturuldu. Musa modelinin uyarlaması <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> lisansıyla sunulmaktadır.</p><ol id="credits"></ol></details></dialog>
 <script src="three.min.js"></script>
-<script src="art.js"></script>
-<script src="gallery.js"></script>
+<script src="art.js?v=duomo"></script>
+<script src="gallery.js?v=duomo"></script>
 </body></html>
